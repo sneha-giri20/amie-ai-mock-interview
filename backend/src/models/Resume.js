@@ -26,6 +26,10 @@ const resumeSchema = new mongoose.Schema({
     type: String,
     required: true,
   },
+  resumeText: {
+    type: String,
+    default: '',
+  },
   score: {
     type: Number,
     required: true,

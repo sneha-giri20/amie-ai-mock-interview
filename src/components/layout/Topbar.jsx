@@ -1,10 +1,7 @@
-import { useState } from 'react';
 import { cn } from '../../lib/utils';
 import { useSidebar } from '../../hooks/useSidebar';
 import { useMediaQuery } from '../../hooks/useMediaQuery';
 import { Menu } from 'lucide-react';
-import SearchBar from '../shared/SearchBar';
-import NotificationBell from '../shared/NotificationBell';
 import ThemeToggle from '../shared/ThemeToggle';
 import UserMenu from '../shared/UserMenu';
 
@@ -12,9 +9,8 @@ import UserMenu from '../shared/UserMenu';
  * Top navigation bar for the dashboard layout.
  */
 export default function Topbar() {
-  const { isCollapsed, toggleMobile } = useSidebar();
+  const { toggleMobile } = useSidebar();
   const isDesktop = useMediaQuery('(min-width: 1024px)');
-  const [searchValue, setSearchValue] = useState('');
 
   return (
     <header
@@ -35,17 +31,11 @@ export default function Topbar() {
             <Menu size={20} />
           </button>
         )}
-        <SearchBar
-          value={searchValue}
-          onChange={setSearchValue}
-          className="hidden sm:flex"
-        />
       </div>
 
       {/* Right side */}
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3">
         <ThemeToggle />
-        <NotificationBell count={3} />
         <div className="w-px h-6 bg-surface-800 mx-1 hidden sm:block" />
         <UserMenu />
       </div>

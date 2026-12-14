@@ -2,25 +2,41 @@ const Interview = require('../models/Interview');
 const Session = require('../models/Session');
 const InterviewBehavior = require('../models/InterviewBehavior');
 
-// @desc    Get all completed interviews for history page
-// @route   GET /api/replay/history
-// @access  Private
 const getHistory = async (req, res, next) => {
   try {
     const interviews = await Interview.find({ 
       userId: req.user._id,
-      status: 'completed'
-    }).sort({ createdAt: -1 });
+      $or: [{ status: 'completed' }, { overallScore: { $gt: 0 } }]
+    }).sort({ createdAt: -1 }).lean();
 
-    res.json(interviews);
+    const enhancedInterviews = await Promise.all(
+      interviews.map(async (interview) => {
+        const behavior = await InterviewBehavior.findOne({ interviewId: interview._id }).lean();
+        
+        let behaviorMetrics = null;
+        if (behavior) {
+          behaviorMetrics = {
+            eyeContact: behavior.eyeContactScore || behavior.screenFocusPercentage || 0,
+            smileCount: behavior.smileFrequency || 0,
+            smileScore: behavior.smileScore || 0,
+            confidence: behavior.confidenceScore || 0,
+            bodyLanguage: behavior.bodyLanguageScore || 0,
+          };
+        }
+
+        return {
+          ...interview,
+          behavior: behaviorMetrics
+        };
+      })
+    );
+
+    res.json(enhancedInterviews);
   } catch (error) {
     next(error);
   }
 };
 
-// @desc    Get complete replay timeline (Interview + Sessions + Behaviors)
-// @route   GET /api/replay/:id
-// @access  Private
 const getReplayTimeline = async (req, res, next) => {
   try {
     const interviewId = req.params.id;
@@ -31,10 +47,7 @@ const getReplayTimeline = async (req, res, next) => {
       throw new Error('Interview not found or unauthorized');
     }
 
-    // Get sessions sorted by time
     const sessions = await Session.find({ interviewId }).sort({ timestamp: 1 });
-
-    // Get behavioral analysis if exists
     const behavior = await InterviewBehavior.findOne({ interviewId });
 
     res.json({
@@ -47,9 +60,6 @@ const getReplayTimeline = async (req, res, next) => {
   }
 };
 
-// @desc    Get summary report for an interview
-// @route   GET /api/replay/:id/summary
-// @access  Private
 const getReplaySummary = async (req, res, next) => {
   try {
     const interviewId = req.params.id;
@@ -62,12 +72,10 @@ const getReplaySummary = async (req, res, next) => {
 
     const sessions = await Session.find({ interviewId });
 
-    // Calculate dynamic stats
     const totalSpeakingTime = sessions.reduce((acc, s) => acc + (s.speakingTime || 0), 0);
     const totalFillerWords = sessions.reduce((acc, s) => acc + (s.fillerWordCount || 0), 0);
     const averageAnswerLength = totalSpeakingTime / (sessions.length || 1);
 
-    // Extract all suggestions to find top ones
     let allSuggestions = [];
     sessions.forEach(s => {
       if (s.suggestions && s.suggestions.length > 0) {
@@ -94,9 +102,6 @@ const getReplaySummary = async (req, res, next) => {
   }
 };
 
-// @desc    Save user note for a specific session/question
-// @route   POST /api/replay/sessions/:sessionId/notes
-// @access  Private
 const updateSessionNote = async (req, res, next) => {
   try {
     const { sessionId } = req.params;

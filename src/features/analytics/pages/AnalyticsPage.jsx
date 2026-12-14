@@ -2,24 +2,48 @@ import { useState, useEffect } from 'react';
 import PageHeader from '../../../components/shared/PageHeader';
 import { Button } from '../../../components/ui';
 import PerformanceChart from '../components/PerformanceChart';
-import SkillRadar from '../components/SkillRadar';
 import InterviewHistoryTable from '../components/InterviewHistoryTable';
+import { useAuth } from '../../../hooks/useAuth';
+import { getActiveToken } from '../../../context/AuthContext';
 import { Download, Loader2 } from 'lucide-react';
 
 /**
- * Analytics page — detailed performance data and history.
+ * Analytics page — performance trends over time and interview history.
  */
 export default function AnalyticsPage() {
+  const { openAuthModal, logout } = useAuth();
   const [data, setData] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     const fetchAnalytics = async () => {
       try {
-        const token = localStorage.getItem('amie_token');
+        const token = getActiveToken();
+        if (!token) {
+          openAuthModal({
+            title: "You Are Not Logged In",
+            message: "Please log in or sign up to view your analytics and performance trends.",
+            redirectTo: '/analytics'
+          });
+          setIsLoading(false);
+          return;
+        }
+
         const response = await fetch('/api/analytics', {
           headers: { 'Authorization': `Bearer ${token}` }
         });
+
+        if (response.status === 401) {
+          logout();
+          openAuthModal({
+            title: "Session Expired",
+            message: "Please log in or sign up to view your analytics.",
+            redirectTo: '/analytics'
+          });
+          setIsLoading(false);
+          return;
+        }
+
         if (response.ok) {
           const json = await response.json();
           setData(json);
@@ -31,7 +55,7 @@ export default function AnalyticsPage() {
       }
     };
     fetchAnalytics();
-  }, []);
+  }, [openAuthModal, logout]);
 
   if (isLoading) {
     return (
@@ -43,10 +67,10 @@ export default function AnalyticsPage() {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in pb-10">
+    <div className="space-y-8 animate-fade-in pb-12 max-w-7xl mx-auto">
       <PageHeader
         title="Analytics & Progress"
-        subtitle="Track your performance metrics across all mock interviews"
+        subtitle="Track your performance metrics and interview history over time"
         actions={
           <Button variant="secondary" size="sm" icon={<Download size={16} />}>
             Export Report
@@ -54,17 +78,14 @@ export default function AnalyticsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <PerformanceChart performanceData={data?.performance} />
-        </div>
-        <div>
-          <SkillRadar skillData={data?.skills} />
-        </div>
+      {/* 1. Performance Over Time Section (Full Width) */}
+      <div className="w-full">
+        <PerformanceChart performanceData={data?.performance} />
       </div>
 
-      <div className="mt-8">
-        <InterviewHistoryTable historyData={data?.history || []} />
+      {/* 2. Clear Visual Separation & Spacing */}
+      <div className="pt-2">
+        <InterviewHistoryTable history={data?.history || []} />
       </div>
     </div>
   );

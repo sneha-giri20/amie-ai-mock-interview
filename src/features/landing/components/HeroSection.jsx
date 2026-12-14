@@ -1,49 +1,79 @@
 import { Link } from 'react-router-dom';
-import { Button } from '../../../components/ui';
-import Section from '../../../components/layout/Section';
-import { ArrowRight, Sparkles } from 'lucide-react';
+import { ArrowRight, ShieldCheck, CheckCircle2 } from 'lucide-react';
 
 export default function HeroSection() {
   return (
-    <Section 
-      className="relative overflow-hidden" 
-      padding="2xl"
-      innerClassName="text-center relative z-10"
-      aria-label="Hero"
-    >
-      {/* Background gradients */}
-      <div className="absolute inset-0 mesh-gradient opacity-40 pointer-events-none" />
-      <div className="absolute top-1/3 left-1/4 w-[500px] h-[500px] bg-primary-500/15 rounded-full blur-[100px] animate-float pointer-events-none" />
-      <div className="absolute bottom-1/4 right-1/3 w-[400px] h-[400px] bg-accent-500/15 rounded-full blur-[100px] animate-float pointer-events-none" style={{ animationDelay: '2s' }} />
+    <section className="relative pt-16 pb-14 sm:pt-24 sm:pb-20 overflow-hidden bg-surface-950 text-surface-100 text-center transition-colors duration-200">
+      {/* Background ambient lighting */}
+      <div 
+        className="absolute inset-0 pointer-events-none opacity-20 dark:opacity-20"
+        style={{
+          backgroundImage: 'radial-gradient(rgba(99, 102, 241, 0.25) 1px, transparent 1px)',
+          backgroundSize: '32px 32px'
+        }}
+      />
+      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-[650px] h-[350px] bg-gradient-to-b from-primary-600/15 via-indigo-500/10 to-transparent blur-[120px] pointer-events-none" />
 
-      {/* Eyebrow badge */}
-      <div className="inline-flex items-center gap-2 px-5 py-2 rounded-full bg-primary-500/10 border border-primary-500/20 mb-8 animate-fade-in backdrop-blur-md">
-        <Sparkles size={16} className="text-primary-400" />
-        <span className="text-sm font-semibold tracking-wide text-primary-400 uppercase">Next-Gen AI Mock Interviews</span>
+      <div className="relative z-10 max-w-4xl mx-auto px-6 sm:px-8">
+        {/* Top Status Pill */}
+        <div className="flex justify-center mb-5">
+          <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface-900 border border-surface-700 shadow-sm text-xs font-medium text-surface-300">
+            <span className="relative flex h-2 w-2">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+              <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
+            </span>
+            <span className="text-surface-200">AI-Powered Behavioral & Technical Practice</span>
+            <span className="text-surface-500">•</span>
+            <span className="text-primary-500 font-medium">Free & Private</span>
+          </div>
+        </div>
+
+        {/* Hero Title */}
+        <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-[-0.03em] leading-[1.12] text-surface-100 mb-5">
+          Master Your Next{' '}
+          <span className="bg-gradient-to-r from-primary-500 via-indigo-400 to-accent-500 bg-clip-text text-transparent">
+            Tech Interview.
+          </span>
+        </h1>
+
+        {/* Subtitle */}
+        <p className="text-base sm:text-lg text-surface-400 font-light max-w-2xl mx-auto leading-relaxed mb-8">
+          Practice realistic coding, system design, and behavioral questions on camera. Get immediate, actionable feedback on your technical accuracy, speaking pace, and confidence.
+        </p>
+
+        {/* Action Buttons */}
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3.5 mb-10">
+          <Link
+            to="/interview/setup"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-7 py-3.5 rounded-full font-semibold text-sm sm:text-base text-white bg-primary-600 hover:bg-primary-500 shadow-[0_0_25px_-3px_rgba(99,102,241,0.5)] transition-all duration-200 hover:scale-[1.02] active:scale-[0.98]"
+          >
+            Start Free Mock Session <ArrowRight size={17} />
+          </Link>
+          <Link
+            to="/resume-analysis"
+            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-full font-medium text-sm sm:text-base text-surface-200 bg-surface-900 hover:bg-surface-800 border border-surface-700 shadow-sm transition-all duration-200"
+          >
+            <ShieldCheck size={17} className="text-primary-500" />
+            Upload Resume for ATS Score
+          </Link>
+        </div>
+
+        {/* Value Highlights Pill Row */}
+        <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 text-xs text-surface-400 font-normal">
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={14} className="text-emerald-500" />
+            On-camera speaking practice
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={14} className="text-emerald-500" />
+            Instant score & feedback
+          </span>
+          <span className="inline-flex items-center gap-1.5">
+            <CheckCircle2 size={14} className="text-emerald-500" />
+            100% private in your browser
+          </span>
+        </div>
       </div>
-
-      {/* Headline */}
-      <h1 className="text-5xl sm:text-6xl lg:text-[80px] font-extrabold tracking-tighter leading-[1.1] mb-8 animate-fade-in-up">
-        <span className="text-surface-50">Master Your Next</span>
-        <br />
-        <span className="text-gradient drop-shadow-sm">Tech Interview</span>
-      </h1>
-
-      {/* Subheadline */}
-      <p className="text-xl sm:text-2xl text-surface-300 font-light max-w-3xl mx-auto mb-12 animate-fade-in-up" style={{ animationDelay: '0.1s' }}>
-        Simulate highly realistic coding and behavioral interviews with advanced AI. 
-        Get instant, actionable feedback and land your dream job faster.
-      </p>
-
-      {/* CTA Buttons */}
-      <div className="flex flex-col sm:flex-row items-center justify-center gap-6 animate-fade-in-up" style={{ animationDelay: '0.2s' }}>
-        <Button to="/register" variant="accent" className="px-8 py-4 text-lg rounded-full font-semibold shadow-glow-lg">
-          Start Practicing Free <ArrowRight size={20} />
-        </Button>
-        <Button to="/login" variant="secondary" className="px-8 py-4 text-lg rounded-full font-medium border-surface-600 bg-surface-800/50 backdrop-blur-md hover:bg-surface-800">
-          View Sample Report
-        </Button>
-      </div>
-    </Section>
+    </section>
   );
 }

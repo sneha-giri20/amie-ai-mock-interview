@@ -1,29 +1,60 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
-import { Mail, Lock } from 'lucide-react';
+import { Mail, Lock, AlertCircle } from 'lucide-react';
 import { Button, Input, Checkbox } from '../../../components/ui';
 import { useAuth } from '../../../hooks/useAuth';
 
 /**
- * Login form component.
+ * Login form component with functional Remember Me and pre-filled email.
  */
 export default function LoginForm() {
   const { login, isLoading } = useAuth();
+  const navigate = useNavigate();
+  const [formError, setFormError] = useState('');
+
+  // Retrieve remembered email and preference from persistent storage
+  const savedEmail = typeof window !== 'undefined' ? localStorage.getItem('amie_remembered_email') || '' : '';
+  const wasRemembered = typeof window !== 'undefined' ? localStorage.getItem('amie_remember') !== 'false' : true;
+
   const {
     register,
     handleSubmit,
     formState: { errors },
-  } = useForm();
-
-  const navigate = useNavigate();
+  } = useForm({
+    defaultValues: {
+      email: savedEmail,
+      password: '',
+      remember: wasRemembered,
+    }
+  });
 
   const onSubmit = async (data) => {
-    await login(data);
-    navigate('/dashboard');
+    try {
+      setFormError('');
+      await login({
+        email: data.email,
+        password: data.password,
+        remember: data.remember !== false,
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      const redirect = params.get('redirect') || '/dashboard';
+      navigate(redirect);
+    } catch (err) {
+      setFormError(err.message || 'Invalid email or password');
+    }
   };
 
   return (
     <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
+      {formError && (
+        <div className="flex items-center gap-2.5 p-3 rounded-xl bg-danger-500/10 border border-danger-500/20 text-xs text-danger-300 animate-fade-in">
+          <AlertCircle size={16} className="text-danger-400 shrink-0" />
+          <span>{formError}</span>
+        </div>
+      )}
+
       <Input
         label="Email"
         type="email"
@@ -54,11 +85,8 @@ export default function LoginForm() {
         })}
       />
 
-      <div className="flex items-center justify-between">
-        <Checkbox label="Remember me" {...register('remember')} />
-        <a href="#" className="text-xs text-primary-400 hover:text-primary-300 transition-default">
-          Forgot password?
-        </a>
+      <div className="flex items-center">
+        <Checkbox label="Remember me" id="remember" {...register('remember')} />
       </div>
 
       <Button

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Textarea, Button } from '../../../components/ui';
-import { Send, Mic, Type } from 'lucide-react';
+import { Send, Mic } from 'lucide-react';
 import VoiceRecorder from './VoiceRecorder';
 
 /**

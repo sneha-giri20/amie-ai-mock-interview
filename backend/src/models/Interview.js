@@ -17,7 +17,19 @@ const interviewSchema = new mongoose.Schema(
     },
     techStack: {
       type: [String],
-      required: true,
+      default: [],
+    },
+    jobDescription: {
+      type: String,
+      default: '',
+    },
+    resumeText: {
+      type: String,
+      default: '',
+    },
+    resumeFileName: {
+      type: String,
+      default: '',
     },
     questions: [
       {

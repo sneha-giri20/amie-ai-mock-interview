@@ -2,10 +2,10 @@ import axios from 'axios';
 
 /**
  * Pre-configured Axios instance for API calls.
- * Base URL and interceptors will be configured when backend is ready.
+ * Points to /api by default, proxied by Vite in development.
  */
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3001/api',
+  baseURL: import.meta.env.VITE_API_URL || '/api',
   timeout: 15000,
   headers: {
     'Content-Type': 'application/json',
@@ -15,7 +15,9 @@ const api = axios.create({
 // ── Request interceptor ──
 api.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem('amie_token');
+    const token = typeof window !== 'undefined'
+      ? (localStorage.getItem('amie_token') || sessionStorage.getItem('amie_token'))
+      : null;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -28,10 +30,23 @@ api.interceptors.request.use(
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    // Handle 401 globally — redirect to login
+    // Handle 401 globally — trigger auth popup modal
     if (error.response?.status === 401) {
-      localStorage.removeItem('amie_token');
-      window.location.href = '/login';
+      if (typeof window !== 'undefined') {
+        localStorage.removeItem('amie_token');
+        localStorage.removeItem('amie_user');
+        sessionStorage.removeItem('amie_token');
+        sessionStorage.removeItem('amie_user');
+        window.dispatchEvent(
+          new CustomEvent('auth:required', {
+            detail: {
+              title: "Session Expired or Not Logged In",
+              message: "Please log in or sign up to continue. Your progress will be saved to your account.",
+              redirectTo: window.location.pathname
+            }
+          })
+        );
+      }
     }
     return Promise.reject(error);
   }

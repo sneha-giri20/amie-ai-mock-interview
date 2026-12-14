@@ -5,59 +5,119 @@ const groq = new Groq({
   apiKey: process.env.GROQ_API_KEY
 });
 
-const generateInterviewQuestions = async (jobRole, experienceLevel, techStack) => {
+// Primary model and automatic fallbacks supported on this Groq account
+const PRIMARY_MODEL = process.env.GROQ_MODEL || "openai/gpt-oss-120b";
+const FALLBACK_MODELS = ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"];
+
+/**
+ * Executes a Groq chat completion with automatic fallback across available models.
+ */
+async function createChatCompletionWithFallback(params) {
+  const modelsToTry = [PRIMARY_MODEL, ...FALLBACK_MODELS.filter(m => m !== PRIMARY_MODEL)];
+  let lastError;
+
+  for (const model of modelsToTry) {
+    try {
+      return await groq.chat.completions.create({
+        ...params,
+        model,
+      });
+    } catch (err) {
+      console.warn(`Groq model ${model} failed (${err.message}). Trying fallback...`);
+      lastError = err;
+    }
+  }
+
+  throw lastError;
+}
+
+const generateInterviewQuestions = async (jobRole, experienceLevel, techStack, jobDescription = '', resumeText = '') => {
   try {
+    const stackStr = Array.isArray(techStack) && techStack.length > 0 
+      ? techStack.join(', ') 
+      : (techStack || 'Relevant technical stack');
+
     const prompt = `
-      You are an expert technical interviewer.
-      Generate 5 highly relevant and completely unique interview questions for a candidate applying for the following position:
-      - Job Role: ${jobRole}
-      - Experience Level: ${experienceLevel}
-      - Tech Stack: ${techStack.join(', ')}
-      - Randomization Seed: ${Math.random().toString(36).substring(7)} // Ensure questions are completely different from previous sessions.
+      You are an expert technical interviewer and hiring manager conducting a technical and behavioral mock interview.
+      Generate 5 highly relevant, realistic, and completely unique interview questions for a candidate with the following parameters:
+      - Target Job Role: ${jobRole}
+      - Experience / Challenge Level: ${experienceLevel}
+      - Core Tech Stack: ${stackStr}
+      ${resumeText ? `
+      CANDIDATE'S RESUME / BACKGROUND:
+      """
+      ${resumeText.substring(0, 3500)}
+      """
+      ` : ''}
+      ${jobDescription ? `
+      TARGET JOB DESCRIPTION (JD):
+      """
+      ${jobDescription.substring(0, 3500)}
+      """
+      ` : ''}
+      - Randomization Seed: ${Math.random().toString(36).substring(7)}
 
-      Do not ask generic textbook questions. Focus on practical scenarios and deep conceptual understanding.
+      MANDATORY 5-QUESTION INTERVIEW STRUCTURE:
+      - Question 1 (Candidate Introduction & Background Walkthrough):
+        Every real interview begins with an introduction. Formulate a natural, engaging opening question inviting the candidate to introduce themselves, walk through their technical journey and background${resumeText ? ', highlight key projects and experiences from their resume' : ''}, and explain what excites them about this ${jobRole} position.
+      
+      - Questions 2 to 5 (Technical, Architectural & Behavioral Deep Dives):
+        ${resumeText ? `
+        CRITICAL RESUME GROUNDING INSTRUCTION:
+        Questions 2, 3, 4, and 5 MUST be specifically grounded in the candidate's actual resume projects, technical stack choices, libraries, architecture, and work experiences!
+        Formulate questions referencing what they built or claimed on their resume, for example:
+        - "Looking at your resume, you built [Project/Feature X] using [Tech Y]. What was the most critical architecture decision you had to make, and what trade-offs were involved?"
+        - "You mention experience with [Tool/Database Z] on your resume. How did you handle [real-world scaling/debugging/reliability challenge]?"
+        ` : `
+        Ask real-world problem scenarios, technical trade-offs, architecture decisions, and behavioral situations relevant to ${jobRole}.
+        `}
+        ${jobDescription ? `
+        Ensure questions evaluate how their background aligns with the specific requirements and responsibilities in the Job Description.
+        ` : ''}
 
-      Return the questions STRICTLY in the following JSON array format without any markdown wrappers or additional text:
-      [
-        { "question": "Question text here..." }
-      ]
+      Guidelines:
+      1. Do not ask generic textbook definitions. Ask real-world problem scenarios, technical trade-offs, architecture decisions, and behavioral situations.
+      2. Keep questions concise, natural, and realistic for a real tech interview.
+      3. Mix technical architecture/implementation challenges with practical problem-solving.
+
+      Return the questions STRICTLY in the following JSON format:
+      {
+        "questions": [
+          { "question": "Question text here..." }
+        ]
+      }
     `;
 
-    const chatCompletion = await groq.chat.completions.create({
+    const chatCompletion = await createChatCompletionWithFallback({
       messages: [
         {
           role: "system",
-          content: "You are an API that only returns valid JSON arrays."
+          content: "You are an API that only returns valid JSON objects."
         },
         {
           role: "user",
           content: prompt,
         }
       ],
-      model: "llama-3.3-70b-versatile",
       temperature: 0.7,
       response_format: { type: "json_object" }
     });
 
-    // Handle Groq's json_object format which requires an object wrapper
-    // Since we requested an array in our prompt, we must parse the output carefully
-    const content = chatCompletion.choices[0]?.message?.content || "[]";
-    let parsedQuestions;
+    const content = chatCompletion.choices[0]?.message?.content || "{}";
+    let parsed;
     try {
-      parsedQuestions = JSON.parse(content);
-      // Llama3 might wrap it in a root key if json_object is used
-      if (!Array.isArray(parsedQuestions) && typeof parsedQuestions === 'object') {
-         const keys = Object.keys(parsedQuestions);
-         if (keys.length > 0 && Array.isArray(parsedQuestions[keys[0]])) {
-           parsedQuestions = parsedQuestions[keys[0]];
-         }
-      }
+      parsed = JSON.parse(content);
     } catch (e) {
-      console.error("Failed to parse JSON array from Groq:", content);
+      console.error("Failed to parse JSON from Groq:", content);
       throw e;
     }
+
+    if (Array.isArray(parsed)) return parsed;
+    if (parsed.questions && Array.isArray(parsed.questions)) return parsed.questions;
     
-    return parsedQuestions;
+    // Fallback: look for any array inside the object
+    const firstArray = Object.values(parsed).find(v => Array.isArray(v));
+    return firstArray || [];
   } catch (error) {
     console.error('Groq API Error:', error);
     throw new Error('Failed to generate interview questions with AI');
@@ -87,7 +147,7 @@ const evaluateAnswer = async (jobRole, experienceLevel, question, userAnswer) =>
       }
     `;
 
-    const chatCompletion = await groq.chat.completions.create({
+    const chatCompletion = await createChatCompletionWithFallback({
       messages: [
         {
           role: "system",
@@ -98,7 +158,6 @@ const evaluateAnswer = async (jobRole, experienceLevel, question, userAnswer) =>
           content: prompt,
         }
       ],
-      model: "llama-3.3-70b-versatile",
       temperature: 0.2,
       response_format: { type: "json_object" }
     });
@@ -146,7 +205,7 @@ const evaluateSpokenAnswer = async (jobRole, experienceLevel, question, transcri
       }
     `;
 
-    const chatCompletion = await groq.chat.completions.create({
+    const chatCompletion = await createChatCompletionWithFallback({
       messages: [
         {
           role: "system",
@@ -157,7 +216,6 @@ const evaluateSpokenAnswer = async (jobRole, experienceLevel, question, transcri
           content: prompt,
         }
       ],
-      model: "llama-3.3-70b-versatile",
       temperature: 0.2,
       response_format: { type: "json_object" }
     });
@@ -170,38 +228,84 @@ const evaluateSpokenAnswer = async (jobRole, experienceLevel, question, transcri
   }
 };
 
+/**
+ * Cleans and normalizes raw text extracted from PDF streams.
+ * Eliminates PDF font ligature misdecodings, stray symbol artifacts, and weird whitespace.
+ */
+function sanitizeResumeText(rawText) {
+  if (!rawText) return '';
+  return rawText
+    // Common font ligatures that misdecode into symbols
+    .replace(/\uFB00/g, 'ff')
+    .replace(/\uFB01/g, 'fi')
+    .replace(/\uFB02/g, 'fl')
+    .replace(/\uFB03/g, 'ffi')
+    .replace(/\uFB04/g, 'ffl')
+    .replace(/\uFB05/g, 'ft')
+    .replace(/\uFB06/g, 'st')
+    // Smart quotes & dashes
+    .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
+    .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
+    .replace(/[\u2013\u2014\u2015]/g, '-')
+    // Bullets & list markers -> standard clean dash
+    .replace(/[\u2022\u25CF\u25A0\u25AA\u25BA\u25E6\u2219\u2023\u2043]/g, '\n- ')
+    // Non-breaking spaces and irregular Unicode whitespace
+    .replace(/[\u00A0\u1680\u2000-\u200B\u202F\u205F\u3000\uFEFF]/g, ' ')
+    // Remove isolated stray garbage characters common in misdecoded PDF glyphs (like standalone ƒ, ï, etc.)
+    .replace(/\s[ƒï§¶†‡•]\s/g, ' ')
+    // Collapse excess spaces and blank lines
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n\s*\n\s*\n+/g, '\n\n')
+    .trim();
+}
+
 const analyzeResume = async (resumeText) => {
   try {
+    const cleanedText = sanitizeResumeText(resumeText);
+
     const prompt = `
-      You are an expert technical recruiter and ATS (Applicant Tracking System) optimizer.
-      Analyze the following raw text extracted from a candidate's resume.
+      You are an elite technical recruiter and ATS (Applicant Tracking System) specialist evaluating a software engineer / tech candidate's resume.
+      Analyze the candidate's resume text provided below.
+
+      NEGATIVE CONSTRAINTS (WHAT NOT TO DO):
+      - Do NOT ask for or suggest adding a "Professional Summary" or "Objective". In technical 1-page resumes, prioritizing skills and projects over generic summary statements is best practice.
+      - Do NOT flag dates overlapping between college/education and internships or training. Internships happening during graduation years is standard and normal across the tech industry.
+      - Do NOT mention stray characters, symbols, encoding glyphs, or bullet formatting. The text is extracted via a PDF parser, so stray characters are parser noise rather than candidate errors.
+
+      CORE EVALUATION CRITERIA:
+      1. Impact & Metrics: Does the candidate quantify their achievements using strong action verbs and metrics (e.g. % performance increase, bugs resolved, user scale)?
+      2. Technical Depth: Are frameworks, architectural patterns (e.g. MVVM, MVC, REST), and data stores clearly articulated in experiences and projects?
+      3. Project Rigor: Do project descriptions explain the problem solved, tech stack utilized, and engineering challenges overcome?
+      4. CS Fundamentals & Skills: Coverage of foundational concepts (DSA, OOP, DBMS) and modern tooling (Git, CI/CD, cloud, databases).
 
       Resume Text:
-      "${resumeText}"
+      """
+      ${cleanedText}
+      """
 
       Tasks:
-      1. Extract a list of the candidate's core technical skills (max 15 skills).
-      2. Provide an overall resume score from 0 to 100 based on impact, clarity, and ATS readability.
-      3. Provide a list of 4-6 specific, actionable feedback points. For each point:
-         - Provide a short "category" (e.g., "Impact", "Formatting", "Keywords").
-         - Provide a "comment" explaining the issue or praise.
-         - Assign a "status" of either "success" (for praise), "warning" (for minor issues), or "danger" (for critical errors).
+      1. Extract candidate's core technical skills, languages, frameworks, tools, and CS fundamentals (max 15 skills).
+      2. Provide an honest, constructive ATS score from 0 to 100 based on technical depth, impact, and clarity.
+      3. Provide a list of 4-6 specific, actionable, constructive feedback points. For each point:
+         - "category": Short category (e.g. "Impact", "Technical Depth", "Projects", "Keywords", "Architecture").
+         - "comment": Constructive explanation praising a specific strength or giving practical advice on how to improve.
+         - "status": Either "success" (for genuine strengths), "warning" (for actionable improvements), or "danger" (for major technical/clarity gaps).
 
-      Return STRICTLY in the following JSON format:
+      Return STRICTLY in the following JSON format without markdown code blocks:
       {
-        "score": 82,
-        "skills": ["JavaScript", "React", "Node.js"],
+        "score": 84,
+        "skills": ["C++", "Swift", "SQL", "MongoDB", "UIKit"],
         "feedback": [
           {
             "category": "Impact",
-            "comment": "Good use of action verbs, but missing quantifiable metrics (e.g., 'increased performance by 20%').",
+            "comment": "Strong project breakdown with clear architectural roles. Adding quantifiable metrics (e.g., latency reduction or user adoption) would elevate them further.",
             "status": "warning"
           }
         ]
       }
     `;
 
-    const chatCompletion = await groq.chat.completions.create({
+    const chatCompletion = await createChatCompletionWithFallback({
       messages: [
         {
           role: "system",
@@ -212,120 +316,28 @@ const analyzeResume = async (resumeText) => {
           content: prompt,
         }
       ],
-      model: "llama-3.3-70b-versatile",
       temperature: 0.2,
       response_format: { type: "json_object" }
     });
 
     const content = chatCompletion.choices[0]?.message?.content || "{}";
-    return JSON.parse(content);
+    const result = JSON.parse(content);
+
+    // Programmatically guarantee unwanted feedback items are purged
+    if (result.feedback && Array.isArray(result.feedback)) {
+      result.feedback = result.feedback.filter(fb => {
+        const text = `${fb.category || ''} ${fb.comment || ''}`.toLowerCase();
+        if (text.includes('summary') || text.includes('objective')) return false;
+        if (text.includes('overlap') || text.includes('internship timeline') || text.includes('training timeline')) return false;
+        if (text.includes('symbol') || text.includes('stray character') || text.includes('glyph') || text.includes('formatting')) return false;
+        return true;
+      });
+    }
+
+    return result;
   } catch (error) {
     console.error('Groq Resume Analysis Error:', error);
     throw new Error('Failed to analyze resume with AI');
-  }
-};
-
-const generatePracticePlan = async (resumeSkills = [], preferences = {}) => {
-  try {
-    const { targetRole = 'Software Engineer', targetCompany = 'General Tech', pace = 4 } = preferences;
-    
-    const prompt = `
-      You are an expert technical recruiter and interview coach. 
-      Generate a customized ${pace}-week interview preparation roadmap and 3 daily practice goals for a candidate.
-      
-      Candidate's Extracted Skills: ${resumeSkills.length > 0 ? resumeSkills.join(', ') : 'General Software Engineering'}
-      Target Role: ${targetRole}
-      Target Company/Industry: ${targetCompany}
-      
-      Tasks:
-      1. Create a ${pace}-week roadmap tailored to the target role and company. For each week, provide a "title" and 3 specific technical or behavioral "modules" to study.
-      2. Create 3 highly specific daily practice goals (e.g. "Complete 2 Leetcode Arrays questions"). For each, provide a "title", a short "category", and an estimated "time" (e.g., "45m").
-
-      Return STRICTLY in the following JSON format:
-      {
-        "weeks": [
-          { "week": 1, "title": "Fundamentals", "status": "active", "modules": ["...", "...", "..."] }
-          // MUST contain exactly ${pace} objects in this array
-        ],
-        "dailyGoals": [
-          { "title": "Complete 2 Array Questions", "category": "Data Structures", "time": "45m", "completed": false },
-          { "title": "Draft STAR stories", "category": "Behavioral", "time": "30m", "completed": false },
-          { "title": "Review System Design Concepts", "category": "System Design", "time": "1h", "completed": false }
-        ]
-      }
-    `;
-
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        {
-          role: "system",
-          content: "You are an API that only returns valid JSON objects."
-        },
-        {
-          role: "user",
-          content: prompt,
-        }
-      ],
-      model: "llama-3.3-70b-versatile",
-      temperature: 0.3,
-      response_format: { type: "json_object" }
-    });
-
-    const content = chatCompletion.choices[0]?.message?.content || "{}";
-    return JSON.parse(content);
-  } catch (error) {
-    console.error('Groq Practice Plan Error:', error);
-    throw new Error('Failed to generate practice plan with AI');
-  }
-};
-
-const generateDailyGoals = async (resumeSkills = [], preferences = {}) => {
-  try {
-    const { targetRole = 'Software Engineer', targetCompany = 'General Tech' } = preferences;
-    
-    const prompt = `
-      You are an expert technical recruiter and interview coach. 
-      Generate 3 fresh daily practice goals for a candidate.
-      
-      Candidate's Extracted Skills: ${resumeSkills.length > 0 ? resumeSkills.join(', ') : 'General Software Engineering'}
-      Target Role: ${targetRole}
-      Target Company/Industry: ${targetCompany}
-      
-      Tasks:
-      Create 3 highly specific daily practice goals (e.g. "Complete 2 Leetcode Arrays questions"). For each, provide a "title", a short "category", and an estimated "time" (e.g., "45m").
-
-      Return STRICTLY in the following JSON format:
-      {
-        "dailyGoals": [
-          { "title": "Complete 2 Array Questions", "category": "Data Structures", "time": "45m", "completed": false },
-          { "title": "Draft STAR stories", "category": "Behavioral", "time": "30m", "completed": false },
-          { "title": "Review System Design Concepts", "category": "System Design", "time": "1h", "completed": false }
-        ]
-      }
-    `;
-
-    const chatCompletion = await groq.chat.completions.create({
-      messages: [
-        {
-          role: "system",
-          content: "You are an API that only returns valid JSON objects."
-        },
-        {
-          role: "user",
-          content: prompt,
-        }
-      ],
-      model: "llama-3.3-70b-versatile",
-      temperature: 0.6, // slightly higher temperature to get varied daily goals
-      response_format: { type: "json_object" }
-    });
-
-    const content = chatCompletion.choices[0]?.message?.content || "{}";
-    const parsed = JSON.parse(content);
-    return parsed.dailyGoals || [];
-  } catch (error) {
-    console.error('Groq Daily Goals Error:', error);
-    throw new Error('Failed to generate daily goals with AI');
   }
 };
 
@@ -334,6 +346,4 @@ module.exports = {
   evaluateAnswer,
   evaluateSpokenAnswer,
   analyzeResume,
-  generatePracticePlan,
-  generateDailyGoals,
 };

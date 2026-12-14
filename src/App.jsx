@@ -18,10 +18,11 @@ import ResumeAnalysisPage from './features/resume/pages/ResumeAnalysisPage';
 import InterviewSetupPage from './features/interview/pages/InterviewSetupPage';
 import InterviewSessionPage from './features/interview/pages/InterviewSessionPage';
 import InterviewResultPage from './features/interview/pages/InterviewResultPage';
-import PracticePlanPage from './features/practice/pages/PracticePlanPage';
 import AnalyticsPage from './features/analytics/pages/AnalyticsPage';
 import InterviewHistoryPage from './features/interview/pages/InterviewHistoryPage';
 import InterviewReplayPage from './features/interview/pages/InterviewReplayPage';
+import ProfilePage from './features/profile/pages/ProfilePage';
+import GlobalAuthModal from './components/shared/GlobalAuthModal';
 
 export default function App() {
   return (
@@ -29,6 +30,7 @@ export default function App() {
       <AuthProvider>
         <SidebarProvider>
           <BrowserRouter>
+            <GlobalAuthModal />
             <Routes>
               {/* Public Routes */}
               <Route path="/" element={<LandingPage />} />
@@ -48,8 +50,8 @@ export default function App() {
                 <Route path="/interview/result" element={<InterviewResultPage />} />
                 <Route path="/interviews/history" element={<InterviewHistoryPage />} />
                 <Route path="/interviews/:id/replay" element={<InterviewReplayPage />} />
-                <Route path="/practice-plan" element={<PracticePlanPage />} />
                 <Route path="/analytics" element={<AnalyticsPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
               </Route>
             </Routes>
           </BrowserRouter>

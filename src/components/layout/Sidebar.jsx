@@ -8,7 +8,6 @@ import {
   LayoutDashboard,
   FileText,
   Mic,
-  Target,
   BarChart3,
   User,
   ChevronLeft,
@@ -21,7 +20,6 @@ const iconMap = {
   LayoutDashboard,
   FileText,
   Mic,
-  Target,
   BarChart3,
   User,
   History,
@@ -32,9 +30,7 @@ const navItems = [
   { label: 'Resume Analysis', path: '/resume-analysis', icon: 'FileText' },
   { label: 'Interview', path: '/interview/setup', icon: 'Mic' },
   { label: 'History', path: '/interviews/history', icon: 'History' },
-  { label: 'Practice Plan', path: '/practice-plan', icon: 'Target' },
   { label: 'Analytics', path: '/analytics', icon: 'BarChart3' },
-  { label: 'Profile', path: '/profile', icon: 'User' },
 ];
 
 /**
@@ -117,16 +113,6 @@ export default function Sidebar() {
           return link;
         })}
       </nav>
-
-      {/* Footer */}
-      <div className="px-4 py-4 border-t border-surface-800/50">
-        {!isCollapsed && (
-          <div className="flex items-center gap-3 px-2">
-            <div className="h-2 w-2 rounded-full bg-success-500 animate-pulse" />
-            <span className="text-xs text-surface-500">AI Engine Active</span>
-          </div>
-        )}
-      </div>
     </div>
   );
 

@@ -28,9 +28,9 @@ export const NAV_ITEMS = [
     ],
   },
   {
-    label: 'Practice Plan',
-    path: '/practice-plan',
-    icon: 'Target',
+    label: 'History',
+    path: '/interviews/history',
+    icon: 'History',
   },
   {
     label: 'Analytics',
@@ -53,6 +53,18 @@ export const BREAKPOINTS = {
   '2xl': 1536,
 };
 
+/** Predefined roles for interview selection */
+export const INTERVIEW_ROLES = [
+  'Frontend Developer',
+  'Backend Developer',
+  'Full Stack Developer',
+  'Data Scientist',
+  'DevOps Engineer',
+  'Mobile Developer',
+  'Machine Learning Engineer',
+  'Engineering Manager',
+];
+
 /** Interview difficulty levels */
 export const DIFFICULTY_LEVELS = [
   { value: 'easy', label: 'Easy', color: 'success' },
@@ -60,28 +72,10 @@ export const DIFFICULTY_LEVELS = [
   { value: 'hard', label: 'Hard', color: 'danger' },
 ];
 
-/** Interview roles / categories */
-export const INTERVIEW_ROLES = [
-  'Frontend Developer',
-  'Backend Developer',
-  'Full Stack Developer',
-  'Data Scientist',
-  'DevOps Engineer',
-  'Product Manager',
-  'UI/UX Designer',
-  'System Design',
-];
-
-/** Chart.js default colors */
-export const CHART_COLORS = {
-  primary: 'rgba(99, 102, 241, 1)',
-  primaryFaded: 'rgba(99, 102, 241, 0.2)',
-  accent: 'rgba(236, 72, 153, 1)',
-  accentFaded: 'rgba(236, 72, 153, 0.2)',
-  success: 'rgba(34, 197, 94, 1)',
-  successFaded: 'rgba(34, 197, 94, 0.2)',
-  warning: 'rgba(234, 179, 8, 1)',
-  warningFaded: 'rgba(234, 179, 8, 0.2)',
-  danger: 'rgba(239, 68, 68, 1)',
-  dangerFaded: 'rgba(239, 68, 68, 0.2)',
+/** Performance rating badges */
+export const SCORE_RATINGS = {
+  EXCELLENT: { min: 85, label: 'Excellent', variant: 'success' },
+  GOOD: { min: 70, label: 'Good', variant: 'accent' },
+  AVERAGE: { min: 50, label: 'Average', variant: 'warning' },
+  POOR: { min: 0, label: 'Needs Improvement', variant: 'danger' },
 };

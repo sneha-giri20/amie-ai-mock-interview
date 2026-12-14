@@ -4,7 +4,7 @@ import {
   LayoutDashboard,
   FileText,
   Mic,
-  Target,
+  History,
   BarChart3,
 } from 'lucide-react';
 
@@ -12,7 +12,7 @@ const mobileNavItems = [
   { label: 'Home', path: '/dashboard', icon: LayoutDashboard },
   { label: 'Resume', path: '/resume-analysis', icon: FileText },
   { label: 'Interview', path: '/interview/setup', icon: Mic },
-  { label: 'Plan', path: '/practice-plan', icon: Target },
+  { label: 'History', path: '/interviews/history', icon: History },
   { label: 'Stats', path: '/analytics', icon: BarChart3 },
 ];
 
@@ -26,6 +26,9 @@ export default function MobileNav() {
   const isActive = (path) => {
     if (path === '/interview/setup') {
       return location.pathname.startsWith('/interview');
+    }
+    if (path === '/interviews/history') {
+      return location.pathname.startsWith('/interviews');
     }
     return location.pathname === path;
   };

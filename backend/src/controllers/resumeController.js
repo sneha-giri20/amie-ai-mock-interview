@@ -1,10 +1,17 @@
-const pdfParse = require('pdf-parse');
+const { extractPdfText, isPdfFile } = require('../utils/pdfExtractor');
 const Resume = require('../models/Resume');
 const { analyzeResume } = require('../services/aiService');
 
-// @desc    Upload and analyze a PDF resume
-// @route   POST /api/resume/analyze
-// @access  Private
+const cleanResumeFeedback = (feedbacks = []) => {
+  return feedbacks.filter((fb) => {
+    const text = `${fb.category || ''} ${fb.comment || ''}`.toLowerCase();
+    if (text.includes('summary') || text.includes('objective')) return false;
+    if (text.includes('overlap') || text.includes('internship timeline') || text.includes('training timeline') || text.includes('education dates')) return false;
+    if (text.includes('stray character') || text.includes('use of symbols') || text.includes('symbol') || text.includes('glyph') || (text.includes('formatting') && text.includes('readability'))) return false;
+    return true;
+  });
+};
+
 const uploadAndAnalyze = async (req, res, next) => {
   try {
     if (!req.file) {
@@ -12,37 +19,30 @@ const uploadAndAnalyze = async (req, res, next) => {
       throw new Error('No resume file uploaded');
     }
 
-    // Ensure it's a PDF
-    if (req.file.mimetype !== 'application/pdf') {
+    if (!isPdfFile(req.file)) {
       res.status(400);
-      throw new Error('Only PDF files are supported');
+      throw new Error('Only PDF files are supported for resume analysis');
     }
 
-    // Extract text from the PDF buffer
-    let resumeText = '';
-    try {
-      const pdfData = await pdfParse(req.file.buffer);
-      resumeText = pdfData.text;
-    } catch (parseError) {
-      res.status(400);
-      throw new Error('Failed to parse PDF file. Ensure it is a valid, text-based PDF.');
-    }
+    const resumeText = await extractPdfText(req.file.buffer);
 
     if (!resumeText || resumeText.trim().length === 0) {
       res.status(400);
       throw new Error('No readable text found in the PDF. It may be an image-based scan.');
     }
 
-    // Send the raw text to Groq AI for analysis
     const analysis = await analyzeResume(resumeText);
+    const cleanedFeedback = cleanResumeFeedback(analysis.feedback);
+    const scoreBonus = (analysis.feedback.length - cleanedFeedback.length) * 4;
+    const finalScore = Math.min(100, Math.max(analysis.score, analysis.score + scoreBonus));
 
-    // Save the result to the database
     const resumeDoc = await Resume.create({
       userId: req.user._id,
       originalFileName: req.file.originalname,
-      score: analysis.score,
+      resumeText: '',
+      score: finalScore,
       skills: analysis.skills,
-      feedback: analysis.feedback,
+      feedback: cleanedFeedback,
     });
 
     res.status(201).json(resumeDoc);
@@ -51,6 +51,21 @@ const uploadAndAnalyze = async (req, res, next) => {
   }
 };
 
+const getLatestResume = async (req, res, next) => {
+  try {
+    const resume = await Resume.findOne({ userId: req.user._id }).sort({ createdAt: -1 });
+
+    if (!resume) {
+      return res.status(200).json(null);
+    }
+
+    res.json(resume);
+  } catch (error) {
+    next(error);
+  }
+};
+
 module.exports = {
   uploadAndAnalyze,
+  getLatestResume,
 };

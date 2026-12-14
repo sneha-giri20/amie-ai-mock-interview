@@ -1,13 +1,3 @@
-/**
- * Behavior Analysis Service
- * 
- * Takes raw client-side MediaPipe metrics and computes aggregate scores,
- * generates natural-language feedback, and improvement suggestions.
- */
-
-/**
- * Generates feedback text based on a score.
- */
 const getFeedbackForScore = (category, score) => {
   const feedbackMap = {
     eyeContact: {
@@ -56,12 +46,6 @@ const generateSuggestions = (metrics) => {
   }
   if (metrics.confidenceScore < 70) {
     suggestions.push('Work on maintaining a stable head position and calm facial expression to project more confidence.');
-  }
-  if (metrics.smileScore < 50) {
-    suggestions.push('A natural smile at appropriate moments helps build rapport. Practice smiling genuinely during introductions and when discussing achievements.');
-  }
-  if (metrics.smileScore > 90) {
-    suggestions.push('While smiling is positive, excessive smiling can appear nervous. Aim for natural, contextually appropriate expressions.');
   }
   if (metrics.engagementScore < 70) {
     suggestions.push('Show more engagement through active listening cues: occasional nods, attentive expressions, and consistent focus.');

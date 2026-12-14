@@ -1,49 +1,38 @@
 import { cn } from '../../lib/utils';
-import { TrendingUp, TrendingDown } from 'lucide-react';
 import { Card } from '../ui';
 
 /**
- * Stat card with title, value, trend indicator, and icon.
+ * Clean, compact stat card displaying metric title, prominent value, and icon.
+ * Stripped of unnecessary pseudo-trend indicators and resized for optimal dashboard density.
  *
  * @param {Object} props
  * @param {string} props.title
  * @param {string|number} props.value
- * @param {string} props.change — e.g. "+12%"
- * @param {'up'|'down'} props.trend
  * @param {React.ReactNode} props.icon
  */
 export default function StatCard({
   title,
   value,
-  change,
-  trend,
   icon,
   className,
 }) {
   return (
-    <Card variant="glass" hoverable className={cn('group', className)}>
-      <div className="flex items-start justify-between">
-        <div className="flex flex-col gap-1">
-          <span className="text-sm text-surface-400">{title}</span>
-          <span className="text-2xl font-bold text-surface-100">{value}</span>
-          {change && (
-            <div
-              className={cn(
-                'flex items-center gap-1 text-xs font-medium',
-                trend === 'up' ? 'text-success-400' : 'text-danger-400'
-              )}
-            >
-              {trend === 'up' ? (
-                <TrendingUp size={14} />
-              ) : (
-                <TrendingDown size={14} />
-              )}
-              {change}
-            </div>
-          )}
+    <Card 
+      variant="glass" 
+      hoverable 
+      className={cn('group p-4 sm:p-5 transition-all border border-surface-800/80 bg-surface-900/60', className)}
+    >
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-0.5 min-w-0">
+          <span className="text-xs text-surface-400 font-medium truncate uppercase tracking-wider text-[11px]">
+            {title}
+          </span>
+          <span className="text-xl sm:text-2xl font-black text-surface-100 tracking-tight mt-0.5">
+            {value}
+          </span>
         </div>
         {icon && (
-          <div className="p-2.5 rounded-xl bg-primary-500/10 text-primary-400 group-hover:bg-primary-500/20 transition-default">
+          <div className="p-2.5 rounded-xl bg-primary-500/10 text-primary-400 group-hover:bg-primary-500/20 border border-primary-500/20 transition-all shrink-0">
             {icon}
           </div>
         )}

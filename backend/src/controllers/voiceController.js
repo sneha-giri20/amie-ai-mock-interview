@@ -1,40 +1,49 @@
-const fs = require('fs');
 const Session = require('../models/Session');
 const Interview = require('../models/Interview');
 const { transcribeAudio } = require('../services/transcriptionService');
 const { analyzeSpeech } = require('../services/voiceAnalyticsService');
 const { evaluateSpokenAnswer } = require('../services/aiService');
 
-// @desc    Transcribe an uploaded audio file
-// @route   POST /api/voice/transcribe
-// @access  Private
 const transcribe = async (req, res, next) => {
   try {
-    if (!req.file) {
-      res.status(400);
-      throw new Error('Audio file is required');
+    const hasAudio = req.file && req.file.buffer && req.file.buffer.length > 0;
+    const clientFallback = req.body && req.body.clientTranscript ? req.body.clientTranscript.trim() : '';
+
+    if (!hasAudio && !clientFallback) {
+      return res.status(400).json({ message: 'Audio file or transcript is required' });
     }
 
-    const filePath = req.file.path;
+    let transcript = '';
 
-    // Call Groq Whisper
-    const transcript = await transcribeAudio(filePath);
+    if (hasAudio) {
+      try {
+        transcript = await transcribeAudio(
+          req.file.buffer,
+          req.file.originalname || 'answer.webm',
+          req.file.mimetype || 'audio/webm'
+        );
+      } catch (whisperError) {
+        console.warn('Groq Whisper audio transcription failed, falling back to client transcript:', whisperError.message);
+      }
+    }
 
-    // Clean up temporary file
-    fs.unlinkSync(filePath);
+    if ((!transcript || transcript.trim().length === 0) && clientFallback) {
+      transcript = clientFallback;
+    }
 
-    res.status(200).json({ transcript });
+    if (!transcript || transcript.trim().length === 0) {
+      return res.status(400).json({
+        message: 'No speech was detected in the audio recording. Please speak clearly or use text mode.'
+      });
+    }
+
+    res.status(200).json({ transcript: transcript.trim() });
   } catch (error) {
-    if (req.file && fs.existsSync(req.file.path)) {
-      fs.unlinkSync(req.file.path);
-    }
+    console.error('Transcription error:', error);
     next(error);
   }
 };
 
-// @desc    Evaluate a spoken answer (using the transcript)
-// @route   POST /api/voice/evaluate
-// @access  Private
 const evaluateVoiceAnswer = async (req, res, next) => {
   try {
     const { interviewId, question, transcript, durationSeconds } = req.body;
@@ -45,10 +54,8 @@ const evaluateVoiceAnswer = async (req, res, next) => {
       throw new Error('Interview not found or unauthorized');
     }
 
-    // 1. Voice Analytics (Filler words, WPM, etc)
     const analytics = analyzeSpeech(transcript, durationSeconds || 60);
 
-    // 2. AI Evaluation of the spoken content
     const evaluation = await evaluateSpokenAnswer(
       interview.jobRole,
       interview.experienceLevel,
@@ -56,14 +63,13 @@ const evaluateVoiceAnswer = async (req, res, next) => {
       transcript
     );
 
-    // 3. Save the session
     const session = await Session.create({
       interviewId,
       question,
-      userAnswer: transcript, // treat the transcript as the user answer for history
+      userAnswer: transcript,
       transcript,
       feedback: evaluation.feedback,
-      score: evaluation.overallScore, // the general score field
+      score: evaluation.overallScore,
       technicalScore: evaluation.technicalScore,
       communicationScore: evaluation.communicationScore,
       clarityScore: evaluation.clarityScore,
@@ -76,7 +82,6 @@ const evaluateVoiceAnswer = async (req, res, next) => {
       wordsPerMinute: analytics.wordsPerMinute,
     });
 
-    // Send back the session plus the extra analytics that aren't stored natively on the session doc (like detected words array)
     res.status(201).json({
       session,
       detectedWords: analytics.detectedWords,

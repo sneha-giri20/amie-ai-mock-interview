@@ -1,8 +1,8 @@
 import { Card, ProgressBar } from '../../../components/ui';
-import { Eye, Shield, Activity, Smile, ArrowUp, Lightbulb } from 'lucide-react';
+import { Eye, Shield, Activity, ArrowUp, Lightbulb } from 'lucide-react';
 
 /**
- * Behavioral analysis report dashboard card.
+ * Behavioral analysis report dashboard card (Confidence, Eye Contact, Posture & Engagement).
  */
 export default function BehaviorReport({ report }) {
   if (!report) return null;
@@ -17,7 +17,7 @@ export default function BehaviorReport({ report }) {
       gradient: 'from-primary-500/20 to-transparent',
     },
     {
-      title: 'Eye Contact',
+      title: 'Eye Contact Focus',
       score: report.eyeContactScore,
       feedback: report.eyeContactFeedback,
       icon: <Eye size={20} />,
@@ -41,7 +41,7 @@ export default function BehaviorReport({ report }) {
       ),
     },
     {
-      title: 'Body Language',
+      title: 'Body Language & Posture',
       score: report.bodyLanguageScore,
       feedback: report.bodyLanguageFeedback,
       icon: <Activity size={20} />,
@@ -55,16 +55,6 @@ export default function BehaviorReport({ report }) {
       icon: <ArrowUp size={20} />,
       color: 'warning',
       gradient: 'from-warning-500/20 to-transparent',
-    },
-    {
-      title: 'Smile Analysis',
-      score: report.smileScore,
-      feedback: report.smileFrequency > 0
-        ? `You smiled ${report.smileFrequency} time${report.smileFrequency !== 1 ? 's' : ''} with an average duration of ${report.averageSmileDuration}s. ${report.smileScore >= 60 ? 'Natural smile frequency indicates positive engagement.' : 'Consider smiling more naturally to build rapport.'}`
-        : 'No smiles were detected. A natural smile at appropriate moments helps build rapport with the interviewer.',
-      icon: <Smile size={20} />,
-      color: 'accent',
-      gradient: 'from-accent-500/20 to-transparent',
     },
   ];
 

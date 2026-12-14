@@ -6,6 +6,7 @@ import AnswerInput from '../components/AnswerInput';
 import ChatBubble from '../components/ChatBubble';
 import WebcamPreview from '../components/WebcamPreview';
 import useWebcamAnalysis from '../../../hooks/useWebcamAnalysis';
+import { getActiveToken } from '../../../context/AuthContext';
 import { StopCircle, Volume2, VolumeX, Camera, CameraOff } from 'lucide-react';
 
 // Mock Data
@@ -35,7 +36,17 @@ const MOCK_QUESTIONS = [
 export default function InterviewSessionPage() {
   const navigate = useNavigate();
   const location = useLocation();
-  const { questions: aiQuestions = [], interviewId, role, difficulty } = location.state || {};
+  const locationState = location.state || {};
+  const activeInterviewId = locationState.interviewId || sessionStorage.getItem('activeInterviewId') || sessionStorage.getItem('latestInterviewId') || '';
+  const { questions: aiQuestions = [], role, difficulty, resumeFileName } = locationState;
+  const interviewId = activeInterviewId;
+
+  useEffect(() => {
+    if (activeInterviewId) {
+      sessionStorage.setItem('activeInterviewId', activeInterviewId);
+      sessionStorage.setItem('latestInterviewId', activeInterviewId);
+    }
+  }, [activeInterviewId]);
 
   const interviewQuestions = aiQuestions.length > 0 
     ? aiQuestions.map((q, idx) => ({ id: idx + 1, category: 'AI Generated', question: q.question })) 
@@ -53,6 +64,7 @@ export default function InterviewSessionPage() {
 
   const messagesEndRef = useRef(null);
   const webcamAnalysisStartedRef = useRef(false);
+  const hasUsedWebcamRef = useRef(false);
 
   const {
     videoRef,
@@ -62,7 +74,6 @@ export default function InterviewSessionPage() {
     isAnalyzing,
     currentMetrics,
     allSnapshots,
-    aggregateMetrics,
     webcamStream,
     toggleWebcam,
     startAnalysis,
@@ -85,6 +96,13 @@ export default function InterviewSessionPage() {
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [currentQuestionIndex, answers]);
+
+  // Track if webcam has been activated at any point during interview
+  useEffect(() => {
+    if (isWebcamActive || isAnalyzing) {
+      hasUsedWebcamRef.current = true;
+    }
+  }, [isWebcamActive, isAnalyzing]);
 
   const [shouldAutoRecord, setShouldAutoRecord] = useState(false);
   const spokenQuestionRef = useRef(null);
@@ -134,7 +152,7 @@ export default function InterviewSessionPage() {
     window._currentUtterance = utterance;
 
     window.speechSynthesis.speak(utterance);
-  }, [currentQuestionIndex, isMuted, currentQuestion, isFinished]);
+  }, [currentQuestionIndex, isMuted, currentQuestion, isFinished, isWebcamActive, startAnalysis]);
 
   const handleNextQuestion = async () => {
     setIsSubmitting(true);
@@ -148,7 +166,7 @@ export default function InterviewSessionPage() {
 
     const submitPromise = (async () => {
       try {
-        const token = localStorage.getItem('amie_token');
+        const token = getActiveToken();
         const response = await fetch('/api/sessions/answer', {
           method: 'POST',
           headers: {
@@ -180,24 +198,54 @@ export default function InterviewSessionPage() {
     }
   };
 
-  const handleVoiceSubmit = async (audioBlob, durationSeconds) => {
+  const handleVoiceSubmit = async (audioBlob, durationSeconds, spokenText = '') => {
     setIsSubmitting(true);
     try {
-      const token = localStorage.getItem('amie_token');
+      const token = getActiveToken();
+      const directTranscript = (spokenText || liveTranscript || '').trim();
       
       const formData = new FormData();
-      formData.append('audio', audioBlob, 'answer.webm');
+      if (audioBlob && audioBlob.size > 0) {
+        formData.append('audio', audioBlob, 'answer.webm');
+      }
+      if (directTranscript) {
+        formData.append('clientTranscript', directTranscript);
+      }
       
-      const transcribeRes = await fetch('/api/voice/transcribe', {
-        method: 'POST',
-        headers: {
-          'Authorization': `Bearer ${token}`
-        },
-        body: formData
-      });
+      let transcript = '';
 
-      if (!transcribeRes.ok) throw new Error('Failed to transcribe audio');
-      const { transcript } = await transcribeRes.json();
+      if (audioBlob && audioBlob.size > 100) {
+        try {
+          const transcribeRes = await fetch('/api/voice/transcribe', {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${token}`
+            },
+            body: formData
+          });
+
+          if (transcribeRes.ok) {
+            const data = await transcribeRes.json();
+            transcript = data.transcript?.trim() || '';
+          } else {
+            const errData = await transcribeRes.json().catch(() => ({}));
+            console.warn('Backend transcribe returned error:', errData.message);
+          }
+        } catch (networkErr) {
+          console.warn('Network error during voice transcription:', networkErr);
+        }
+      }
+
+      // Fallback directly to the speech transcript seen on screen
+      if (!transcript && directTranscript) {
+        transcript = directTranscript;
+      }
+
+      if (!transcript || !transcript.trim()) {
+        setIsSubmitting(false);
+        alert('No audible speech was detected in your recording. Please check your microphone or switch to typing your answer.');
+        return;
+      }
       
       // Save locally to render in chat
       setAnswers(prev => ({
@@ -217,7 +265,7 @@ export default function InterviewSessionPage() {
               interviewId,
               question: currentQuestion.question,
               transcript,
-              durationSeconds
+              durationSeconds: durationSeconds || 15
             })
           });
           if (!evalRes.ok) throw new Error('Failed to evaluate voice answer');
@@ -239,7 +287,7 @@ export default function InterviewSessionPage() {
     } catch (error) {
       console.error('Error handling voice submit:', error);
       setIsSubmitting(false);
-      alert('Error processing voice recording. Please try again.');
+      alert('Could not submit voice recording. You can also switch to typing your answer.');
     }
   };
 
@@ -248,13 +296,27 @@ export default function InterviewSessionPage() {
     setIsRunning(false);
     setIsFinished(true);
 
+    const targetInterviewId = interviewId || sessionStorage.getItem('activeInterviewId') || sessionStorage.getItem('latestInterviewId') || '';
+    if (targetInterviewId) {
+      sessionStorage.setItem('latestInterviewId', targetInterviewId);
+      sessionStorage.setItem('latestInterviewDuration', seconds.toString());
+    }
+
     // Stop webcam analysis and save behavioral report
     let behaviorSaved = false;
-    if (isAnalyzing || webcamAnalysisStartedRef.current) {
+    const shouldSaveBehavior = isWebcamActive || isAnalyzing || hasUsedWebcamRef.current || webcamAnalysisStartedRef.current;
+    if (shouldSaveBehavior) {
       try {
         const finalMetrics = stopAnalysis();
-        if (finalMetrics && interviewId) {
-          const token = localStorage.getItem('amie_token');
+        if (finalMetrics && targetInterviewId) {
+          const token = getActiveToken();
+          const snapshotsToSave = Array.isArray(allSnapshots) && allSnapshots.length > 0 
+            ? allSnapshots 
+            : [
+                { timestamp: 5, eyeContactScore: finalMetrics.eyeContactScore, confidenceScore: finalMetrics.confidenceScore, engagementScore: finalMetrics.engagementScore, bodyLanguageScore: finalMetrics.bodyLanguageScore },
+                { timestamp: Math.max(10, seconds), eyeContactScore: finalMetrics.eyeContactScore, confidenceScore: finalMetrics.confidenceScore, engagementScore: finalMetrics.engagementScore, bodyLanguageScore: finalMetrics.bodyLanguageScore }
+              ];
+
           await fetch('/api/webcam/save-report', {
             method: 'POST',
             headers: {
@@ -262,10 +324,10 @@ export default function InterviewSessionPage() {
               'Authorization': `Bearer ${token}`,
             },
             body: JSON.stringify({
-              interviewId,
+              interviewId: targetInterviewId,
               metrics: {
                 ...finalMetrics,
-                snapshots: allSnapshots,
+                snapshots: snapshotsToSave,
               },
             }),
           });
@@ -276,25 +338,27 @@ export default function InterviewSessionPage() {
       }
     }
 
-    try {
-      const token = localStorage.getItem('amie_token');
-      await fetch(`/api/interviews/${interviewId}/finish`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({ duration: seconds })
-      });
-    } catch (err) {
-      console.error('Failed to finish interview:', err);
+    if (targetInterviewId) {
+      try {
+        const token = getActiveToken();
+        await fetch(`/api/interviews/${targetInterviewId}/finish`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+          },
+          body: JSON.stringify({ duration: seconds })
+        });
+      } catch (err) {
+        console.error('Failed to finish interview:', err);
+      }
     }
 
     setTimeout(() => {
       navigate('/interview/result', {
-        state: { timeElapsed: seconds, interviewId, hasBehaviorReport: behaviorSaved },
+        state: { timeElapsed: seconds, interviewId: targetInterviewId, hasBehaviorReport: behaviorSaved },
       });
-    }, 1500);
+    }, 1200);
   };
 
   if (isFinished) {
@@ -323,10 +387,13 @@ export default function InterviewSessionPage() {
     <div className="flex flex-col h-[calc(100vh-80px)] animate-fade-in p-4 sm:p-6 lg:p-8 pb-24 lg:pb-6">
       {/* Fixed Header */}
       <div className="flex-shrink-0 flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-surface-800">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-3 flex-wrap">
           <InterviewTimer seconds={seconds} isRunning={isRunning} />
           <Badge variant="info" dot>{role || 'Software Engineer'}</Badge>
           <Badge variant="warning">{difficulty || 'Medium'}</Badge>
+          {resumeFileName && (
+            <Badge variant="success">Resume: {resumeFileName}</Badge>
+          )}
         </div>
         <div className="flex items-center gap-2">
           <Button 

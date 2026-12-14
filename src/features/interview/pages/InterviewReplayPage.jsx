@@ -1,23 +1,20 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import PageHeader from '../../../components/shared/PageHeader';
-import { Card, Badge, Button, ProgressBar } from '../../../components/ui';
-import { Play, Pause, ChevronLeft, ChevronRight, CheckCircle, AlertTriangle, Lightbulb, Clock, Mic, Edit3, Save } from 'lucide-react';
+import { Card, Badge, Button } from '../../../components/ui';
+import { ChevronLeft, ChevronRight, CheckCircle, AlertTriangle, Lightbulb, Clock, Mic, Edit3, Save } from 'lucide-react';
 import { format } from 'date-fns';
 import ScoreSummary from '../components/ScoreSummary';
 import BehaviorReport from '../components/BehaviorReport';
-import BehaviorCharts from '../components/BehaviorCharts';
+import { getActiveToken } from '../../../context/AuthContext';
 
 export default function InterviewReplayPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   
   const [data, setData] = useState(null);
-  const [summary, setSummary] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [isPlaying, setIsPlaying] = useState(false);
   
   const [noteText, setNoteText] = useState('');
   const [isSavingNote, setIsSavingNote] = useState(false);
@@ -25,22 +22,19 @@ export default function InterviewReplayPage() {
   useEffect(() => {
     const fetchReplay = async () => {
       try {
-        const token = localStorage.getItem('amie_token');
-        const [timelineRes, summaryRes] = await Promise.all([
-          fetch(`/api/replay/${id}`, { headers: { 'Authorization': `Bearer ${token}` } }),
-          fetch(`/api/replay/${id}/summary`, { headers: { 'Authorization': `Bearer ${token}` } })
-        ]);
+        const token = getActiveToken();
+        const timelineRes = await fetch(`/api/replay/${id}`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
         
-        if (timelineRes.ok && summaryRes.ok) {
+        if (timelineRes.ok) {
           const tData = await timelineRes.json();
-          const sData = await summaryRes.json();
           setData(tData);
-          setSummary(sData);
           if (tData.sessions && tData.sessions.length > 0) {
             setNoteText(tData.sessions[0].userNotes || '');
           }
         } else {
-          throw new Error('Failed to fetch');
+          throw new Error('Failed to fetch replay data');
         }
       } catch (err) {
         console.error('Fetch replay error:', err);
@@ -53,14 +47,13 @@ export default function InterviewReplayPage() {
 
   const handleQuestionChange = (idx) => {
     setCurrentIdx(idx);
-    setNoteText(data.sessions[idx].userNotes || '');
-    setIsPlaying(false);
+    setNoteText(data?.sessions?.[idx]?.userNotes || '');
   };
 
   const saveNote = async () => {
     setIsSavingNote(true);
     try {
-      const token = localStorage.getItem('amie_token');
+      const token = getActiveToken();
       const sessionId = data.sessions[currentIdx]._id;
       
       const res = await fetch(`/api/replay/sessions/${sessionId}/notes`, {
@@ -111,7 +104,7 @@ export default function InterviewReplayPage() {
   const avgPS = getAverage('score'); // fallback map
   const avgConfidence = getAverage('confidenceScore');
   const avgBehavior = behavior ? Math.round(
-    (behavior.confidenceScore + behavior.eyeContactScore + behavior.bodyLanguageScore + behavior.engagementScore + behavior.smileScore) / 5
+    (behavior.confidenceScore + behavior.eyeContactScore + behavior.bodyLanguageScore + behavior.engagementScore) / 4
   ) : null;
 
   return (
@@ -294,7 +287,6 @@ export default function InterviewReplayPage() {
             <div className="mt-12 space-y-6">
               <h2 className="text-2xl font-bold text-surface-100 border-b border-surface-800 pb-4">Overall Behavioral Analysis</h2>
               <BehaviorReport report={behavior} />
-              <BehaviorCharts snapshots={behavior.snapshots} />
             </div>
           )}
         </div>

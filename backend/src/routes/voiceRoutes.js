@@ -1,26 +1,17 @@
 const express = require('express');
 const { body } = require('express-validator');
 const multer = require('multer');
-const path = require('path');
 const { transcribe, evaluateVoiceAnswer } = require('../controllers/voiceController');
 const { protect } = require('../middleware/authMiddleware');
 const { validate } = require('../middleware/validationMiddleware');
 
 const router = express.Router();
 
-// Setup Multer for audio uploads
-const storage = multer.diskStorage({
-  destination(req, file, cb) {
-    cb(null, 'uploads/'); // Ensure this directory exists
-  },
-  filename(req, file, cb) {
-    cb(null, `audio-${Date.now()}${path.extname(file.originalname || '.webm')}`);
-  },
-});
-
+// Memory storage prevents disk dependency, folder-permission issues, and ENOENT errors
+const storage = multer.memoryStorage();
 const upload = multer({
   storage,
-  limits: { fileSize: 25000000 }, // 25MB limit (Groq Whisper limit)
+  limits: { fileSize: 25 * 1024 * 1024 }, // 25MB limit (Groq Whisper limit)
 });
 
 router.route('/transcribe')

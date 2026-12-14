@@ -1,27 +1,21 @@
 import PageHeader from '../../../components/shared/PageHeader';
 import ProfileHeader from '../components/ProfileHeader';
+import ProfileResumeCard from '../components/ProfileResumeCard';
 import ProfileForm from '../components/ProfileForm';
-import AccountSettings from '../components/AccountSettings';
 
 /**
  * Profile settings page.
  */
 export default function ProfilePage() {
   return (
-    <div className="space-y-6 animate-fade-in max-w-4xl mx-auto">
+    <div className="space-y-6 animate-fade-in max-w-3xl mx-auto pb-12">
       <PageHeader
         title="Profile Settings"
-        subtitle="Manage your account preferences and personal information"
+        subtitle="Manage your personal information, interview resume, and account preferences"
       />
       <ProfileHeader />
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2">
-          <ProfileForm />
-        </div>
-        <div>
-          <AccountSettings />
-        </div>
-      </div>
+      <ProfileResumeCard />
+      <ProfileForm />
     </div>
   );
 }

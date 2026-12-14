@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
-import { Eye, EyeOff, Camera, CameraOff, Loader2, Smile } from 'lucide-react';
+import { Eye, EyeOff, CameraOff, Loader2 } from 'lucide-react';
 
 /**
  * Draggable floating Picture-in-Picture webcam preview with real-time behavioral indicators.
@@ -12,7 +12,7 @@ export default function WebcamPreview({
   isAnalyzing,
   currentMetrics,
   onToggle,
-  stream, // receive stream directly to attach
+  stream,
 }) {
   // Drag state
   const containerRef = useRef(null);
@@ -178,13 +178,6 @@ export default function WebcamPreview({
             <div className="absolute top-2 left-2 flex items-center gap-1.5">
               <div className="w-2 h-2 rounded-full bg-danger-500 animate-pulse" />
               <span className="text-[9px] text-surface-300 font-medium uppercase tracking-wider bg-surface-950/60 px-1.5 py-0.5 rounded">LIVE</span>
-            </div>
-          )}
-
-          {/* Smile indicator */}
-          {isAnalyzing && currentMetrics.isSmiling && (
-            <div className="absolute top-2 right-2">
-              <Smile size={14} className="text-warning-400" />
             </div>
           )}
 

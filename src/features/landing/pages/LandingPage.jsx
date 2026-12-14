@@ -1,48 +1,36 @@
 import { useEffect } from 'react';
 import Navbar from '../components/Navbar';
 import HeroSection from '../components/HeroSection';
-import SearchSection from '../components/SearchSection';
-import TrustSection from '../components/TrustSection';
-import InterviewCategories from '../components/InterviewCategories';
-import FeaturesSection from '../components/FeaturesSection';
+import HowItWorksSection from '../components/HowItWorksSection';
+import SampleReportSection from '../components/SampleReportSection';
+import PracticeModesSection from '../components/PracticeModesSection';
+import BenefitsSection from '../components/BenefitsSection';
 import CTASection from '../components/CTASection';
 import Footer from '../../../components/layout/Footer';
 
 /**
- * Landing page — public marketing page assembled from modular sections.
+ * User-Centric Landing Page — full light/dark theme adaptation
  */
 export default function LandingPage() {
-  
-  // Basic SEO meta tags insertion
   useEffect(() => {
-    document.title = "AMIE - AI Mock Interview Ecosystem";
+    document.title = "AMIE — AI Mock Interview Platform";
     
     const metaDescription = document.querySelector('meta[name="description"]');
     if (metaDescription) {
-      metaDescription.setAttribute('content', 'Practice technical and behavioral interviews with advanced AI. Get instant feedback and land your dream job.');
-    } else {
-      const meta = document.createElement('meta');
-      meta.name = "description";
-      meta.content = "Practice technical and behavioral interviews with advanced AI. Get instant feedback and land your dream job.";
-      document.head.appendChild(meta);
+      metaDescription.setAttribute('content', 'Practice real technical and behavioral interviews with instant AI feedback on your answers, speaking pace, and confidence.');
     }
-    
-    // Cleanup if needed, though usually meta tags persist
-    return () => {
-      document.title = "AMIE";
-    };
   }, []);
 
   return (
-    <div className="min-h-screen bg-surface-950 flex flex-col">
+    <div className="min-h-screen bg-surface-950 text-surface-200 flex flex-col selection:bg-primary-500 selection:text-white transition-colors duration-200">
       <Navbar />
       
       <main className="flex-1">
         <HeroSection />
-        <SearchSection />
-        <TrustSection />
-        <InterviewCategories />
-        <FeaturesSection />
+        <HowItWorksSection />
+        <SampleReportSection />
+        <PracticeModesSection />
+        <BenefitsSection />
         <CTASection />
       </main>
 

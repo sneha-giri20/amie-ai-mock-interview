@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const multer = require('multer');
-const { uploadAndAnalyze } = require('../controllers/resumeController');
+const { uploadAndAnalyze, getLatestResume, clearAnalyzedResume } = require('../controllers/resumeController');
 const { protect } = require('../middleware/authMiddleware');
 
 // Configure multer to store files in memory as buffers
@@ -12,5 +12,7 @@ const upload = multer({
 });
 
 router.post('/analyze', protect, upload.single('resume'), uploadAndAnalyze);
+router.get('/latest', protect, getLatestResume);
+router.delete('/latest', protect, clearAnalyzedResume);
 
 module.exports = router;

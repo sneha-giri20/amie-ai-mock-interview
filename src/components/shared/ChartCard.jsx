@@ -30,14 +30,8 @@ ChartJS.register(
 );
 
 /**
- * ChartCard component for visualizing data using Chart.js
- * 
- * @param {Object} props
- * @param {string} props.title - Title of the chart
- * @param {string} props.subtitle - Optional subtitle
- * @param {'line'|'bar'|'doughnut'} props.type - Type of chart
- * @param {Object} props.data - Chart.js data object
- * @param {Object} props.options - Optional Chart.js options overrides
+ * ChartCard component for visualizing data using Chart.js.
+ * Configured with modern theme-aware styling and smooth animations.
  */
 export default function ChartCard({
   title,
@@ -45,57 +39,71 @@ export default function ChartCard({
   type = 'line',
   data,
   options = {},
-  className
+  className,
+  headerAction,
 }) {
-  // Common default options tailored for the dark theme
   const defaultOptions = {
     responsive: true,
     maintainAspectRatio: false,
     plugins: {
       legend: {
-        position: 'top',
-        labels: {
-          color: '#94a3b8', // surface-400
-          usePointStyle: true,
-          boxWidth: 6,
-        }
+        display: false, // Cleaner minimalist look
       },
       tooltip: {
-        backgroundColor: '#1e293b', // surface-800
-        titleColor: '#f8fafc', // surface-50
-        bodyColor: '#cbd5e1', // surface-300
-        borderColor: '#334155', // surface-700
+        backgroundColor: 'rgba(15, 23, 42, 0.95)',
+        titleColor: '#f8fafc',
+        bodyColor: '#cbd5e1',
+        borderColor: 'rgba(148, 163, 184, 0.2)',
         borderWidth: 1,
-        padding: 10,
-        cornerRadius: 8,
+        padding: 12,
+        cornerRadius: 10,
+        boxPadding: 4,
+        usePointStyle: true,
       }
     },
     scales: type !== 'doughnut' ? {
       x: {
         grid: {
-          color: '#334155', // surface-700
+          color: 'rgba(148, 163, 184, 0.08)',
           drawBorder: false,
         },
         ticks: {
-          color: '#64748b', // surface-500
+          color: '#94a3b8',
+          font: { size: 11, family: 'Inter, system-ui, sans-serif' },
         }
       },
       y: {
+        min: 0,
+        max: 100,
         grid: {
-          color: '#1e293b', // surface-800
+          color: 'rgba(148, 163, 184, 0.08)',
           drawBorder: false,
         },
         ticks: {
-          color: '#64748b', // surface-500
+          color: '#94a3b8',
+          stepSize: 20,
+          font: { size: 11, family: 'Inter, system-ui, sans-serif' },
+          callback: (val) => `${val}%`,
         }
       }
     } : undefined
   };
 
-  const mergedOptions = { ...defaultOptions, ...options };
+  const mergedOptions = { 
+    ...defaultOptions, 
+    ...options,
+    scales: type !== 'doughnut' ? {
+      x: { ...defaultOptions.scales?.x, ...options.scales?.x },
+      y: { ...defaultOptions.scales?.y, ...options.scales?.y },
+    } : undefined,
+    plugins: {
+      ...defaultOptions.plugins,
+      ...options.plugins,
+    }
+  };
 
   const renderChart = () => {
-    if (!data) return <div className="flex h-full items-center justify-center text-surface-500">No data provided</div>;
+    if (!data) return <div className="flex h-full items-center justify-center text-surface-400 text-xs">No data provided</div>;
 
     switch (type) {
       case 'bar':
@@ -109,12 +117,15 @@ export default function ChartCard({
   };
 
   return (
-    <Card className={cn("flex flex-col", className)}>
-      <div className="mb-4">
-        <h3 className="text-lg font-semibold text-surface-100">{title}</h3>
-        {subtitle && <p className="text-sm text-surface-400">{subtitle}</p>}
+    <Card className={cn("flex flex-col p-6", className)}>
+      <div className="flex items-center justify-between mb-4">
+        <div>
+          <h3 className="text-base sm:text-lg font-bold text-surface-100">{title}</h3>
+          {subtitle && <p className="text-xs text-surface-400 font-light mt-0.5">{subtitle}</p>}
+        </div>
+        {headerAction}
       </div>
-      <div className="relative flex-1 w-full min-h-[250px]">
+      <div className="relative flex-1 w-full min-h-[240px]">
         {renderChart()}
       </div>
     </Card>

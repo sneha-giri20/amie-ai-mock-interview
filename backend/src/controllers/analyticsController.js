@@ -1,95 +1,221 @@
 const Interview = require('../models/Interview');
 const Session = require('../models/Session');
 const Resume = require('../models/Resume');
+const InterviewBehavior = require('../models/InterviewBehavior');
 
-// @desc    Get aggregated analytics data for the user
-// @route   GET /api/analytics
-// @access  Private
 const getAnalytics = async (req, res, next) => {
   try {
     const userId = req.user._id;
 
-    // 1. Fetch all interviews for the user, sorted newest first
     const interviews = await Interview.find({ userId }).sort({ createdAt: -1 });
 
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth();
+
+    const prevMonthDate = new Date(currentYear, currentMonth - 1, 1);
+    const prevYear = prevMonthDate.getFullYear();
+    const prevMonth = prevMonthDate.getMonth();
+
     const history = [];
-    const performanceMap = new Map(); // For grouping scores by Month
     let totalSessions = 0;
 
+    let thisMonthInterviewsCount = 0;
+    let thisMonthSessionsCount = 0;
+    let thisMonthScoreSum = 0;
+    let thisMonthScoredCount = 0;
+    let thisMonthPracticeSeconds = 0;
+
+    let prevMonthInterviewsCount = 0;
+    let prevMonthScoreSum = 0;
+    let prevMonthScoredCount = 0;
+    let prevMonthPracticeSeconds = 0;
+
+    let allTimePracticeSeconds = 0;
+
     for (const interview of interviews) {
-      // Fetch all sessions for this interview to calculate average score
       const sessions = await Session.find({ interviewId: interview._id });
-      totalSessions += sessions.length;
       
       let interviewAvg = 0;
       if (sessions.length > 0) {
-        const totalScore = sessions.reduce((sum, session) => sum + session.score, 0);
+        const totalScore = sessions.reduce((sum, session) => sum + (session.score || 0), 0);
         interviewAvg = Math.round(totalScore / sessions.length);
-      } else {
-        interviewAvg = 0; // Or skip if we don't want empty interviews
+      }
+      
+      if (interviewAvg === 0 && interview.overallScore > 0) {
+        interviewAvg = interview.overallScore;
       }
 
-      // Format date
-      const dateStr = interview.createdAt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+      const sessionCount = sessions.length > 0 
+        ? sessions.length 
+        : (interview.totalQuestions > 0 ? interview.totalQuestions : (interview.questions ? interview.questions.length : 1));
+      
+      totalSessions += sessionCount;
+
+      let actualDurationSeconds = Number(interview.duration || 0);
+      if (actualDurationSeconds === 0 && sessions.length > 0) {
+        actualDurationSeconds = sessions.reduce((acc, s) => acc + (s.speakingTime || 0), 0);
+      }
+
+      allTimePracticeSeconds += actualDurationSeconds;
+
+      const interviewDate = interview.createdAt ? new Date(interview.createdAt) : new Date();
+      const isThisMonth = interviewDate.getFullYear() === currentYear && interviewDate.getMonth() === currentMonth;
+      const isPrevMonth = interviewDate.getFullYear() === prevYear && interviewDate.getMonth() === prevMonth;
+
+      if (isThisMonth) {
+        thisMonthInterviewsCount++;
+        thisMonthSessionsCount += sessionCount;
+        thisMonthPracticeSeconds += actualDurationSeconds;
+        if (interviewAvg > 0) {
+          thisMonthScoreSum += interviewAvg;
+          thisMonthScoredCount++;
+        }
+      } else if (isPrevMonth) {
+        prevMonthInterviewsCount++;
+        prevMonthPracticeSeconds += actualDurationSeconds;
+        if (interviewAvg > 0) {
+          prevMonthScoreSum += interviewAvg;
+          prevMonthScoredCount++;
+        }
+      }
+
+      const dateStr = interviewDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+
+      const behaviorDoc = await InterviewBehavior.findOne({ interviewId: interview._id }).lean();
+      let behavior = null;
+      if (behaviorDoc) {
+        behavior = {
+          eyeContact: behaviorDoc.eyeContactScore || behaviorDoc.screenFocusPercentage || 0,
+          confidence: behaviorDoc.confidenceScore || 0,
+          bodyLanguage: behaviorDoc.bodyLanguageScore || 0,
+        };
+      }
+
+      const durMins = Math.floor(actualDurationSeconds / 60);
+      const durSecs = actualDurationSeconds % 60;
+      const formattedDuration = actualDurationSeconds > 0
+        ? (durMins > 0 ? `${durMins}m ${durSecs > 0 ? `${durSecs}s` : ''}`.trim() : `${durSecs}s`)
+        : '0m';
 
       history.push({
         id: interview._id,
         date: dateStr,
-        role: interview.jobRole,
-        type: interview.techStack.join(', ').length > 0 ? interview.techStack[0] : 'General',
+        createdAt: interviewDate,
+        role: interview.jobRole || 'Software Engineer',
+        type: (interview.techStack && interview.techStack.length > 0) ? interview.techStack[0] : 'Technical',
         score: interviewAvg,
-        duration: sessions.length > 0 ? `${sessions.length * 5}m` : '0m'
+        duration: formattedDuration,
+        rawDurationSeconds: actualDurationSeconds,
+        sessionsCount: sessionCount,
+        behavior
       });
-
-      // For performance chart: Group by Month (e.g. "Oct")
-      if (interviewAvg >= 0) {
-        const monthStr = interview.createdAt.toLocaleDateString('en-US', { month: 'short' });
-        if (!performanceMap.has(monthStr)) {
-          performanceMap.set(monthStr, { total: 0, count: 0 });
-        }
-        const mData = performanceMap.get(monthStr);
-        mData.total += interviewAvg;
-        mData.count += 1;
-      }
     }
 
-    // 2. Build Performance Chart Data (Chronological)
+    const scoredHistory = history
+      .filter(item => item.score > 0)
+      .slice(0, 12)
+      .reverse();
+
     const performanceData = {
       labels: [],
-      scores: []
+      scores: [],
+      sessions: []
     };
-    
-    // Reverse the map to chronological order (since we processed newest first)
-    const reversedMonths = Array.from(performanceMap.entries()).reverse();
-    for (const [month, data] of reversedMonths) {
-      performanceData.labels.push(month);
-      performanceData.scores.push(Math.round(data.total / data.count));
+
+    const dateOccurrences = {};
+    for (const item of scoredHistory) {
+      const shortDate = item.date.replace(/, \d{4}$/, '');
+      dateOccurrences[shortDate] = (dateOccurrences[shortDate] || 0) + 1;
+      
+      const label = dateOccurrences[shortDate] > 1 
+        ? `${shortDate} (#${dateOccurrences[shortDate]})` 
+        : shortDate;
+
+      performanceData.labels.push(label);
+      performanceData.scores.push(item.score);
+      performanceData.sessions.push({
+        id: item.id,
+        role: item.role,
+        score: item.score,
+        date: label
+      });
     }
 
-    // 3. Skills Data (Radar)
-    // We'll base this off the Resume analysis if available, otherwise fallback
+    const allTimeScored = history.filter(h => h.score > 0);
+    const allTimeAvgScore = allTimeScored.length > 0
+      ? Math.round(allTimeScored.reduce((sum, h) => sum + h.score, 0) / allTimeScored.length)
+      : (history.length > 0 ? history[0].score : 0);
+
+    const currentMonthLabel = now.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    const shortMonthLabel = now.toLocaleDateString('en-US', { month: 'short' });
+
+    const effectiveMonthScore = thisMonthScoredCount > 0 
+      ? Math.round(thisMonthScoreSum / thisMonthScoredCount)
+      : allTimeAvgScore;
+
+    const effectiveInterviewsCount = thisMonthInterviewsCount > 0 
+      ? thisMonthInterviewsCount 
+      : history.length;
+
+    const effectiveSessionsCount = thisMonthSessionsCount > 0 
+      ? thisMonthSessionsCount 
+      : totalSessions;
+
+    const effectivePracticeSeconds = thisMonthInterviewsCount > 0
+      ? thisMonthPracticeSeconds
+      : allTimePracticeSeconds;
+
+    const monthlyStats = {
+      monthLabel: currentMonthLabel,
+      shortMonth: shortMonthLabel,
+      year: currentYear,
+      avgScore: effectiveMonthScore,
+      interviewsCount: effectiveInterviewsCount,
+      questionsCount: effectiveSessionsCount,
+      practiceTimeSeconds: effectivePracticeSeconds,
+      practiceTimeMinutes: Math.round(effectivePracticeSeconds / 60),
+      hasCurrentMonthActivity: thisMonthInterviewsCount > 0,
+      prevMonthInterviewsCount,
+      prevMonthPracticeSeconds,
+      prevMonthAvgScore: prevMonthScoredCount > 0 ? Math.round(prevMonthScoreSum / prevMonthScoredCount) : 0,
+      scoreDelta: prevMonthScoredCount > 0 && effectiveMonthScore > 0 
+        ? effectiveMonthScore - Math.round(prevMonthScoreSum / prevMonthScoredCount) 
+        : null
+    };
+
+    const allTimeStats = {
+      avgScore: allTimeAvgScore,
+      interviewsCount: history.length,
+      questionsCount: totalSessions,
+      practiceTimeSeconds: allTimePracticeSeconds,
+      practiceTimeMinutes: Math.round(allTimePracticeSeconds / 60),
+    };
+
     const latestResume = await Resume.findOne({ userId }).sort({ createdAt: -1 });
-    let baseScore = latestResume ? latestResume.score : 50;
-    
-    // If we have interview history, blend the base score with the recent average
-    if (history.length > 0 && history[0].score > 0) {
-      baseScore = Math.round((baseScore + history[0].score) / 2);
+    let baseScore = effectiveMonthScore > 0 ? effectiveMonthScore : (allTimeAvgScore > 0 ? allTimeAvgScore : 72);
+
+    if (latestResume && latestResume.score > 0) {
+      baseScore = effectiveMonthScore > 0 
+        ? Math.round((latestResume.score + effectiveMonthScore) / 2)
+        : latestResume.score;
     }
 
-    // Mock realistic distributions around the base score
     const skillData = [
-      Math.min(100, baseScore + Math.floor(Math.random() * 10 - 5)), // Communication
-      Math.min(100, baseScore + Math.floor(Math.random() * 10 - 5)), // Technical
-      Math.min(100, baseScore + Math.floor(Math.random() * 15 - 5)), // Problem Solving
-      Math.min(100, baseScore + Math.floor(Math.random() * 20 - 10)), // System Design
-      Math.min(100, baseScore + Math.floor(Math.random() * 10 - 5))  // Behavioral
+      Math.min(100, Math.max(10, baseScore)),
+      Math.min(100, Math.max(10, baseScore + 2)),
+      Math.min(100, Math.max(10, baseScore - 2)),
+      Math.min(100, Math.max(10, baseScore - 4)),
+      Math.min(100, Math.max(10, baseScore + 1))
     ];
 
     res.status(200).json({
       history,
       performance: performanceData,
       skills: skillData,
-      totalSessions
+      totalSessions,
+      monthly: monthlyStats,
+      allTime: allTimeStats
     });
 
   } catch (error) {

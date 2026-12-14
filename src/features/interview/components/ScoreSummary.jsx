@@ -1,4 +1,4 @@
-import { Card, ProgressBar, Badge } from '../../../components/ui';
+import { Card, ProgressBar } from '../../../components/ui';
 import { cn } from '../../../lib/utils';
 
 /**
